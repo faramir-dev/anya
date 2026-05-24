@@ -6,7 +6,6 @@
 #include <print>
 #include <ranges>
 #include <span>
-#include <stacktrace>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -246,10 +245,8 @@ try {
 
 } catch (const std::exception& e) {
     std::println(stderr, "Error: {}", e.what());
-    std::println(stderr, "\nStack trace:\n{}", std::stacktrace::current());
     return 2;
 } catch (...) {
     std::println(stderr, "Unknown error :-(");
-    std::println(stderr, "\nStack trace:\n{}", std::stacktrace::current());
     return 3;
 }
