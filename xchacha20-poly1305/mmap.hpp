@@ -12,6 +12,7 @@
 #include <format>
 #include <span>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 
 #include "fd.hpp"
@@ -118,32 +119,31 @@ public:
         return MMap{ptr, filesize};
     }
 
-    // Access as byte pointer (mutable)
-    [[nodiscard]] std::byte* data() noexcept {
-        return static_cast<std::byte*>(ptr_);
+    // Access as byte pointer
+    template<typename Self>
+    [[nodiscard]] auto data(this Self&& self) noexcept {
+        using ReturnType = std::conditional_t<
+            std::is_const_v<std::remove_reference_t<Self>>,
+            const std::byte*,
+            std::byte*
+        >;
+        return static_cast<ReturnType>(self.ptr_);
     }
 
-    // Access as byte pointer (const)
-    [[nodiscard]] const std::byte* data() const noexcept {
-        return static_cast<const std::byte*>(ptr_);
+    // Access as uint8_t pointer for compatibility
+    template<typename Self>
+    [[nodiscard]] auto ptr(this Self&& self) noexcept {
+        using ReturnType = std::conditional_t<
+            std::is_const_v<std::remove_reference_t<Self>>,
+            const uint8_t*,
+            uint8_t*
+        >;
+        return static_cast<ReturnType>(self.ptr_);
     }
 
-    // Access as uint8_t pointer for compatibility (mutable)
-    [[nodiscard]] uint8_t* ptr() noexcept {
-        return static_cast<uint8_t*>(ptr_);
-    }
-
-    // Access as uint8_t pointer for compatibility (const)
-    [[nodiscard]] const uint8_t* ptr() const noexcept {
-        return static_cast<const uint8_t*>(ptr_);
-    }
-
-    [[nodiscard]] uint8_t* operator*() noexcept {
-        return ptr();
-    }
-
-    [[nodiscard]] const uint8_t* operator*() const noexcept {
-        return ptr();
+    template<typename Self>
+    [[nodiscard]] auto operator*(this Self&& self) noexcept {
+        return self.ptr();
     }
 
     // Get size
@@ -156,12 +156,14 @@ public:
     }
 
     // Get as span of bytes
-    [[nodiscard]] std::span<std::byte> as_span() noexcept {
-        return std::span<std::byte>{data(), size_};
-    }
-
-    [[nodiscard]] std::span<const std::byte> as_span() const noexcept {
-        return std::span<const std::byte>{data(), size_};
+    template<typename Self>
+    [[nodiscard]] auto as_span(this Self&& self) noexcept {
+        using ByteType = std::conditional_t<
+            std::is_const_v<std::remove_reference_t<Self>>,
+            const std::byte,
+            std::byte
+        >;
+        return std::span<ByteType>{self.data(), self.size_};
     }
 
     // Check if mapping is valid
@@ -186,7 +188,7 @@ private:
         int flags = MAP_SHARED;
 #ifdef __APPLE__
         // macOS-specific: prevent caching for large sequential reads
-        if (filesize > 10 * 1024 * 1024) { // > 10MB
+        if (filesize > 10'485'760uz) { // > 10MB
             flags |= MAP_NOCACHE;
         }
 #elif defined(__linux__)

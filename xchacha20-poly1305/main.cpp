@@ -3,8 +3,10 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <print>
 #include <ranges>
 #include <span>
+#include <stacktrace>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -188,7 +190,7 @@ try {
 
     // Parse arguments
     if (argc < 4 || argc > 5) {
-        std::cout << usage;
+        std::print("{}", usage);
         return 1;
     }
 
@@ -196,7 +198,7 @@ try {
     if (argc >= 2) {
         std::string_view arg1 = args[1];
         if (arg1 == "-h" || arg1 == "--help") {
-            std::cout << usage;
+            std::print("{}", usage);
             return 0;
         }
     }
@@ -210,8 +212,8 @@ try {
         } else if (mode_flag == "-e" || mode_flag == "--encrypt") {
             mode = Mode::Encrypt;
         } else {
-            std::cerr << std::format("Unknown option: {}\n", mode_flag);
-            std::cout << usage;
+            std::println(stderr, "Unknown option: {}", mode_flag);
+            std::print("{}", usage);
             return 1;
         }
         arg_offset = 2;
@@ -231,21 +233,23 @@ try {
 
     // Perform encryption/decryption
     if (mode == Mode::Encrypt) {
-        std::cout << std::format("Encrypting {} -> {}\n", srcpath.string(), dstpath.string());
+        std::println("Encrypting {} -> {}", srcpath.string(), dstpath.string());
         encrypt_file(srcpath, dstpath, password);
-        std::cout << "Encryption successful\n";
+        std::println("Encryption successful");
     } else {
-        std::cout << std::format("Decrypting {} -> {}\n", srcpath.string(), dstpath.string());
+        std::println("Decrypting {} -> {}", srcpath.string(), dstpath.string());
         decrypt_file(srcpath, dstpath, password);
-        std::cout << "Decryption successful\n";
+        std::println("Decryption successful");
     }
 
     return 0;
 
 } catch (const std::exception& e) {
-    std::cerr << std::format("Error: {}\n", e.what());
+    std::println(stderr, "Error: {}", e.what());
+    std::println(stderr, "\nStack trace:\n{}", std::stacktrace::current());
     return 2;
 } catch (...) {
-    std::cerr << "Unknown error :-(\n";
+    std::println(stderr, "Unknown error :-(");
+    std::println(stderr, "\nStack trace:\n{}", std::stacktrace::current());
     return 3;
 }
