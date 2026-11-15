@@ -35,7 +35,7 @@ libsodium:
 	  make -j && make install; \
 	fi
 
-main.o: main.cpp fd.hpp mmap.hpp
+main.o: main.cpp fd.hpp mmap.hpp rm.hpp
 	$(CXX) $(CXXFLAGS) -c $< -Iopt/include
 
 xchacha20-poly1305: main.o libsodium

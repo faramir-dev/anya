@@ -18,6 +18,7 @@ extern "C" {
 
 #include "fd.hpp"
 #include "mmap.hpp"
+#include "rm.hpp"
 
 // https://libsodium.gitbook.io/doc/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction
 
@@ -28,6 +29,7 @@ Usage: xchacha20-poly1305 [options] <key-file> <input-file> <output-file>
 options:
     -d, --decrypt   Decrypt input file
     -e, --encrypt   Encrypt input file (default)
+    --rm            Remove input file after successful encryption/decryption
 )";
 
 enum class Mode : bool {
@@ -186,12 +188,7 @@ try {
     // Convert to span for modern C++ access
     std::span<char*> args(argv, static_cast<size_t>(argc));
     Mode mode = Mode::Encrypt;
-
-    // Parse arguments
-    if (argc < 4 || argc > 5) {
-        std::print("{}", usage);
-        return 1;
-    }
+    bool remove_src = false;
 
     // Check for help flag
     if (argc >= 2) {
@@ -202,20 +199,27 @@ try {
         }
     }
 
-    // Parse mode flag
+    // Parse arguments
+    if (argc < 4 || argc > 6) {
+        std::print("{}", usage);
+        return 1;
+    }
+
+    // Parse option flags
     size_t arg_offset = 1;
-    if (argc == 5) {
-        std::string_view mode_flag = args[1];
-        if (mode_flag == "-d" || mode_flag == "--decrypt") {
+    for (; arg_offset + 3 < static_cast<size_t>(argc); ++arg_offset) {
+        std::string_view flag = args[arg_offset];
+        if (flag == "-d" || flag == "--decrypt") {
             mode = Mode::Decrypt;
-        } else if (mode_flag == "-e" || mode_flag == "--encrypt") {
+        } else if (flag == "-e" || flag == "--encrypt") {
             mode = Mode::Encrypt;
+        } else if (flag == "--rm") {
+            remove_src = true;
         } else {
-            std::println(stderr, "Unknown option: {}", mode_flag);
+            std::println(stderr, "Unknown option: {}", flag);
             std::print("{}", usage);
             return 1;
         }
-        arg_offset = 2;
     }
 
     // Get file paths
@@ -239,6 +243,11 @@ try {
         std::println("Decrypting {} -> {}", srcpath.string(), dstpath.string());
         decrypt_file(srcpath, dstpath, password);
         std::println("Decryption successful");
+    }
+
+    if (remove_src) {
+        RM::remove(srcpath);
+        std::println("Removed {}", srcpath.string());
     }
 
     return 0;
