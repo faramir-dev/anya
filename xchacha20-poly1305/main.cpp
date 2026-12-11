@@ -29,6 +29,7 @@ Usage: xchacha20-poly1305 [options] <key-file> <input-file> <output-file>
 options:
     -d, --decrypt   Decrypt input file
     -e, --encrypt   Encrypt input file (default)
+    -f, --force     Overwrite output file if it already exists
     --rm            Remove input file after successful encryption/decryption
 )";
 
@@ -53,7 +54,8 @@ enum class Mode : bool {
 
 void encrypt_file(const std::filesystem::path& srcpath,
                  const std::filesystem::path& dstpath,
-                 std::string_view password) {
+                 std::string_view password,
+                 bool overwrite) {
     unsigned long long dstlen = 0;
 
     {
@@ -63,7 +65,7 @@ void encrypt_file(const std::filesystem::path& srcpath,
             + crypto_aead_xchacha20poly1305_ietf_NPUBBYTES
             + crypto_aead_xchacha20poly1305_ietf_ABYTES;
 
-        auto dst = MMap::create(dstpath, dst_max_size);
+        auto dst = MMap::create(dstpath, dst_max_size, overwrite);
         unsigned char* p = *dst;
 
         // Generate salt
@@ -118,7 +120,8 @@ void encrypt_file(const std::filesystem::path& srcpath,
 
 void decrypt_file(const std::filesystem::path& srcpath,
                  const std::filesystem::path& dstpath,
-                 std::string_view password) {
+                 std::string_view password,
+                 bool overwrite) {
     unsigned long long dstlen = 0;
 
     {
@@ -134,7 +137,7 @@ void decrypt_file(const std::filesystem::path& srcpath,
                           +src, minimum_file_size));
         }
 
-        auto dst = MMap::create(dstpath, +src);
+        auto dst = MMap::create(dstpath, +src, overwrite);
 
         const unsigned char* p = *src;
         const unsigned char* salt = p;
@@ -189,6 +192,7 @@ try {
     std::span<char*> args(argv, static_cast<size_t>(argc));
     Mode mode = Mode::Encrypt;
     bool remove_src = false;
+    bool force = false;
 
     // Check for help flag
     if (argc >= 2) {
@@ -200,7 +204,7 @@ try {
     }
 
     // Parse arguments
-    if (argc < 4 || argc > 6) {
+    if (argc < 4 || argc > 7) {
         std::print("{}", usage);
         return 1;
     }
@@ -213,6 +217,8 @@ try {
             mode = Mode::Decrypt;
         } else if (flag == "-e" || flag == "--encrypt") {
             mode = Mode::Encrypt;
+        } else if (flag == "-f" || flag == "--force") {
+            force = true;
         } else if (flag == "--rm") {
             remove_src = true;
         } else {
@@ -237,11 +243,11 @@ try {
     // Perform encryption/decryption
     if (mode == Mode::Encrypt) {
         std::println("Encrypting {} -> {}", srcpath.string(), dstpath.string());
-        encrypt_file(srcpath, dstpath, password);
+        encrypt_file(srcpath, dstpath, password, force);
         std::println("Encryption successful");
     } else {
         std::println("Decrypting {} -> {}", srcpath.string(), dstpath.string());
-        decrypt_file(srcpath, dstpath, password);
+        decrypt_file(srcpath, dstpath, password, force);
         std::println("Decryption successful");
     }
 
@@ -252,6 +258,13 @@ try {
 
     return 0;
 
+} catch (const std::system_error& e) {
+    if (e.code() == std::errc::file_exists) {
+        std::println(stderr, "Error: {} (use --force to overwrite)", e.what());
+    } else {
+        std::println(stderr, "Error: {}", e.what());
+    }
+    return 2;
 } catch (const std::exception& e) {
     std::println(stderr, "Error: {}", e.what());
     return 2;

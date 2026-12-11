@@ -97,8 +97,11 @@ public:
     }
 
     // Create new file for writing (memory-mapped)
-    [[nodiscard]] static MMap create(const std::filesystem::path& filepath, size_t filesize) {
-        auto fd = FD::open(filepath, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    // Fails with EEXIST if the file already exists, unless overwrite is true
+    [[nodiscard]] static MMap create(const std::filesystem::path& filepath, size_t filesize,
+                                     bool overwrite = false) {
+        const int flags = O_RDWR | O_CREAT | (overwrite ? O_TRUNC : O_EXCL);
+        auto fd = FD::open(filepath, flags, 0644);
 
         if (ftruncate(*fd, filesize) == -1) {
             throw std::system_error(errno, std::generic_category(),
