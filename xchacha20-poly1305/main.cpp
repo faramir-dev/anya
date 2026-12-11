@@ -19,6 +19,7 @@ extern "C" {
 #include "fd.hpp"
 #include "mmap.hpp"
 #include "rm.hpp"
+#include "stat.hpp"
 
 // https://libsodium.gitbook.io/doc/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction
 
@@ -232,6 +233,20 @@ try {
     const std::filesystem::path passwordpath = args[arg_offset];
     const std::filesystem::path srcpath = args[arg_offset + 1];
     const std::filesystem::path dstpath = args[arg_offset + 2];
+
+    // Make sure the input is a regular file and the output never aliases it,
+    // so rewriting the output (with --force) cannot destroy the input
+    const auto src_stat = Stat::file(srcpath);
+    if (!src_stat.is_regular_file()) {
+        throw std::runtime_error(
+            std::format("Input is not a regular file: {}", srcpath.string()));
+    }
+    if (const auto dst_stat = Stat::file_if_exists(dstpath);
+        dst_stat && dst_stat->same_file(src_stat)) {
+        throw std::runtime_error(
+            std::format("Input and output are the same file: {} -> {}",
+                        srcpath.string(), dstpath.string()));
+    }
 
     // Read password
     const std::string password = read_whole_file(passwordpath);
